@@ -283,8 +283,14 @@ class TestSubmissionsAndEvents:
             "/submissions/status/", {"token": str(saved.public_token)}
         )
         body = status_response.json()
-        assert body["moderation_status"] == "pending"
+        assert body["moderation_status"] == "approved"
         assert body["facts_verified"] is False
+        assert saved.status == "approved"
+        assert saved.approved_tool_id
+        assert saved.listed_email_sent_at
+        assert any(
+            "You're live on One9Founders" in message.subject for message in mail.outbox
+        )
 
     def test_repeat_submission_does_not_duplicate(self, api_client):
         base = {

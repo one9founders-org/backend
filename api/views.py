@@ -462,6 +462,7 @@ class ToolSubmissionViewSet(viewsets.ModelViewSet):
         except EmailCodeError as exc:
             return _email_code_response(exc)
         schedule_submission_enrichment(serializer.instance.pk)
+        serializer.instance.refresh_from_db()
         payload = serializer.data
         payload["account_created"] = created
         payload["email_verified"] = True

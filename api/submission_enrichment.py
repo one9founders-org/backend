@@ -68,5 +68,11 @@ def schedule_submission_enrichment(submission_id: int) -> None:
             enrich_submission(submission_id)
         except Exception:
             logger.exception("Submission enrichment crashed for %s", submission_id)
+        try:
+            from .submission_publish import auto_publish_submission
+
+            auto_publish_submission(submission_id)
+        except Exception:
+            logger.exception("Submission auto-publish failed for %s", submission_id)
 
     transaction.on_commit(_run)

@@ -6,6 +6,7 @@ from django.core.management.base import BaseCommand
 
 from api.models import ToolSubmission
 from api.submission_enrichment import enrich_submission
+from api.submission_publish import auto_publish_submission
 
 
 class Command(BaseCommand):
@@ -54,6 +55,7 @@ class Command(BaseCommand):
         failed = 0
         for row in targets:
             enrich_submission(row.pk)
+            auto_publish_submission(row.pk)
             row.refresh_from_db()
             if row.enrichment_status == "succeeded":
                 succeeded += 1

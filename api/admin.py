@@ -312,12 +312,15 @@ class ToolSubmissionAdmin(admin.ModelAdmin):
     actions = ["approve_submissions", "send_listed_notification"]
 
     def approve_submissions(self, request, queryset):
+        from .submission_publish import email_listed_submission
+
         created_count = 0
         updated_count = 0
         failed = 0
         for submission in queryset.filter(status="pending"):
             try:
                 _tool, created = submission.approve_and_create_tool()
+                email_listed_submission(submission)
                 if created:
                     created_count += 1
                 else:
