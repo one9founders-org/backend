@@ -189,6 +189,23 @@ jobs:
             DOCKER_BUILDKIT=1 docker compose build --build-arg BUILDKIT_INLINE_CACHE=1 --progress=plain
             docker compose up -d
 
+            # A crashing web container still lets `compose up` succeed, and
+            # nginx then returns 502 until the next healthy deploy.
+            healthy=0
+            for _ in $(seq 1 30); do
+              if curl -fsS -m 5 http://127.0.0.1/health/ >/dev/null; then
+                healthy=1
+                break
+              fi
+              sleep 2
+            done
+            if [ "$healthy" -ne 1 ]; then
+              echo "Web did not become healthy after compose up."
+              docker compose ps -a || true
+              docker compose logs --tail=120 web || true
+              exit 1
+            fi
+
             # Run migrations
             docker compose exec -T web python manage.py migrate --noinput
 

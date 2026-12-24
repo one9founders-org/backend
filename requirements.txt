@@ -54,7 +54,9 @@ webdriver-manager==4.0.2
 feedparser>=6.0.0
 
 # ─── Monitoring ─────────────────────────────────────────────────────────────
-sentry-sdk>=2.0.0
+# Pin the 2.x line. The 3.x SDK removed options this app still passes at boot,
+# and an unpinned install took the API down on the 2026-12-23 image rebuild.
+sentry-sdk==2.78.0
 
 # ─── Server ─────────────────────────────────────────────────────────────────
 gunicorn==23.0.0
