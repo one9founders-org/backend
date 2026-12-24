@@ -1,0 +1,79 @@
+name: Recover API 502
+
+# Push-triggered so this run can SSH without workflow_dispatch.
+on:
+  push:
+    paths:
+      - "scripts/recover_api_502.flag"
+    branches:
+      - "cursor/diagnose-api-502-9a08"
+
+jobs:
+  recover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pin Sentry 2.x and rebuild the web image
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 25m
+          script: |
+            set -euo pipefail
+            cd /var/www/one9founders
+            echo "===== before ====="
+            date -u
+            git rev-parse --short HEAD
+            docker compose ps -a || true
+            free -h
+
+            # The crashing image installed sentry-sdk 3.x. Pin the 2.x
+            # release the current settings still boot with, then rebuild.
+            python3 - <<'PY'
+            from pathlib import Path
+            path = Path("requirements.txt")
+            text = path.read_text()
+            old = "sentry-sdk>=2.0.0"
+            new = "sentry-sdk==2.78.0"
+            if old in text:
+                path.write_text(text.replace(old, new, 1))
+                print("pinned", new)
+            elif new in text:
+                print("already pinned", new)
+            else:
+                raise SystemExit("sentry-sdk requirement not found")
+            PY
+
+            docker compose stop web || true
+            DOCKER_BUILDKIT=1 docker compose build --build-arg BUILDKIT_INLINE_CACHE=1 --progress=plain web
+            docker compose up -d
+
+            healthy=0
+            for _ in $(seq 1 40); do
+              if curl -fsS -m 5 http://127.0.0.1/health/ >/dev/null; then
+                healthy=1
+                break
+              fi
+              sleep 3
+            done
+            echo "===== compose ps ====="
+            docker compose ps -a || true
+            if [ "$healthy" -ne 1 ]; then
+              echo "Web did not become healthy."
+              docker compose logs --tail=120 web || true
+              exit 1
+            fi
+
+            docker compose exec -T web python manage.py migrate --noinput
+            docker compose exec -T web python manage.py collectstatic --noinput
+
+            echo "===== local health ====="
+            curl -sS -m 8 -w '\nhttp:%{http_code}\n' http://127.0.0.1/health/
+            echo "===== sentry in image ====="
+            docker compose exec -T web python -c "import sentry_sdk; print(sentry_sdk.VERSION)"
+            echo "Recovery complete."
