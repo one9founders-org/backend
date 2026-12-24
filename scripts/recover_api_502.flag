@@ -1,0 +1,1 @@
+recover api 502 by pinning sentry-sdk 2.78.0 and rebuilding web
