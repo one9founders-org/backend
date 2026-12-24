@@ -1,0 +1,51 @@
+name: Diagnose API 502
+
+# Push-triggered so this run can SSH without workflow_dispatch.
+on:
+  push:
+    paths:
+      - "scripts/diagnose_api_502.flag"
+    branches:
+      - "cursor/diagnose-api-502-9a08"
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect web crash logs from EC2
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.EC2_SSH_KEY }}
+          port: 22
+          timeout: 60s
+          command_timeout: 3m
+          script: |
+            set -u
+            cd /var/www/one9founders
+            echo "===== time ====="
+            date -u
+            echo "===== git ====="
+            git rev-parse --short HEAD
+            git log -1 --oneline
+            echo "===== memory ====="
+            free -h
+            echo "===== disk ====="
+            df -h /
+            echo "===== compose ps ====="
+            docker compose ps -a || true
+            echo "===== web inspect ====="
+            docker inspect web --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}} error={{.State.Error}} started={{.State.StartedAt}} finished={{.State.FinishedAt}}' || true
+            echo "===== web logs ====="
+            docker compose logs --tail=250 web || true
+            echo "===== nginx logs ====="
+            docker compose logs --tail=40 nginx || true
+            echo "===== local health ====="
+            curl -sS -m 8 -o /tmp/health.out -w 'http:%{http_code}\n' http://127.0.0.1/health/ || echo "local health failed"
+            head -c 300 /tmp/health.out || true
+            echo
+            echo "===== dmesg oom (tail) ====="
+            sudo dmesg -T 2>/dev/null | grep -iE 'oom|killed process' | tail -n 20 || dmesg -T 2>/dev/null | grep -iE 'oom|killed process' | tail -n 20 || echo "dmesg unavailable"
